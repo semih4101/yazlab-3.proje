@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+
+{% block title %}İstasyonlar{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="fas fa-map-marker-alt"></i> İstasyonlar</h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addStationModal">
+        <i class="fas fa-plus"></i> Yeni İstasyon Ekle
+    </button>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>İsim</th>
+                        <th>Enlem</th>
+                        <th>Boylam</th>
+                        <th>Durum</th>
+                        <th>İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for station in stations %}
+                    <tr>
+                        <td>{{ station.id }}</td>
+                        <td><strong>{{ station.name }}</strong></td>
+                        <td>{{ "%.6f"|format(station.latitude) }}</td>
+                        <td>{{ "%.6f"|format(station.longitude) }}</td>
+                        <td>
+                            {% if station.is_active %}
+                            <span class="badge bg-success">Aktif</span>
+                            {% else %}
+                            <span class="badge bg-danger">Pasif</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <button class="btn btn-sm btn-warning toggle-station" data-id="{{ station.id }}">
+                                <i class="fas fa-toggle-on"></i> Durum Değiştir
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Station Modal -->
+<div class="modal fade" id="addStationModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-plus"></i> Yeni İstasyon Ekle</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="POST" action="{{ url_for('admin.add_station') }}">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label for="name" class="form-label">İstasyon Adı</label>
+                        <input type="text" class="form-control" id="name" name="name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="latitude" class="form-label">Enlem (Latitude)</label>
+                        <input type="number" step="0.000001" class="form-control" id="latitude" name="latitude" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="longitude" class="form-label">Boylam (Longitude)</label>
+                        <input type="number" step="0.000001" class="form-control" id="longitude" name="longitude" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                    <button type="submit" class="btn btn-primary">Ekle</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.toggle-station').forEach(btn => {
+    btn.addEventListener('click', async function() {
+        const stationId = this.dataset.id;
+        
+        try {
+            const response = await fetch(`/admin/stations/${stationId}/toggle`, {
+                method: 'POST'
+            });
+            
+            const data = await response.json();
+            
+            if (data.success) {
+                alert(data.message);
+                location.reload();
+            }
+        } catch (error) {
+            alert('Bir hata oluştu');
+        }
+    });
+});
+</script>
+{% endblock %}

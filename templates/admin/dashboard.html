@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="fas fa-chart-line"></i> Dashboard</h2>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-3">
+        <a href="{{ url_for('admin.stations') }}" style="text-decoration: none; color: inherit;">
+            <div class="stat-card bg-primary-gradient">
+                <h3>{{ total_stations }}</h3>
+                <p><i class="fas fa-map-marker-alt"></i> Aktif İstasyon</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a href="{{ url_for('admin.vehicles') }}" style="text-decoration: none; color: inherit;">
+            <div class="stat-card bg-success-gradient">
+                <h3>{{ total_vehicles }}</h3>
+                <p><i class="fas fa-truck"></i> Araç</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a href="{{ url_for('admin.shipments') }}" style="text-decoration: none; color: inherit;">
+            <div class="stat-card bg-info-gradient">
+                <h3>{{ pending_shipments }}</h3>
+                <p><i class="fas fa-box"></i> Bekleyen Kargo</p>
+            </div>
+        </a>
+    </div>
+    <div class="col-md-3">
+        <a href="{{ url_for('admin.scenarios') }}" style="text-decoration: none; color: inherit;">
+            <div class="stat-card bg-warning-gradient">
+                <h3>{{ total_scenarios }}</h3>
+                <p><i class="fas fa-project-diagram"></i> Senaryo</p>
+            </div>
+        </a>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-history"></i> Son Senaryolar</h5>
+            </div>
+            <div class="card-body">
+                {% if recent_scenarios %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Senaryo Adı</th>
+                                <th>Tip</th>
+                                <th>Tarih</th>
+                                <th>Araç Sayısı</th>
+                                <th>Toplam Mesafe</th>
+                                <th>Toplam Maliyet</th>
+                                <th>Kargo Sayısı</th>
+                                <th>İşlemler</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for scenario in recent_scenarios %}
+                            <tr>
+                                <td><strong>{{ scenario.name }}</strong></td>
+                                <td>
+                                    {% if scenario.scenario_type == 'unlimited_vehicles' %}
+                                    <span class="badge bg-primary">Sınırsız Araç</span>
+                                    {% elif scenario.scenario_type == 'limited_vehicles_max_weight' %}
+                                    <span class="badge bg-success">Max Ağırlık</span>
+                                    {% else %}
+                                    <span class="badge bg-info">Max Sayı</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ scenario.planned_date }}</td>
+                                <td>{{ scenario.total_vehicles_used }}</td>
+                                <td>{{ "%.2f"|format(scenario.total_distance) }} km</td>
+                                <td>{{ "%.2f"|format(scenario.total_cost) }} ₺</td>
+                                <td>{{ scenario.total_shipments }}</td>
+                                <td>
+                                    <a href="{{ url_for('admin.scenario_detail', scenario_id=scenario.id) }}" class="btn btn-sm btn-primary">
+                                        <i class="fas fa-eye"></i> Detay
+                                    </a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                    <p class="text-muted">Henüz senaryo bulunmuyor</p>
+                    <a href="{{ url_for('admin.route_planning') }}" class="btn btn-primary">
+                        <i class="fas fa-route"></i> Rota Planlaması Yap
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-chart-pie"></i> Hızlı İşlemler</h5>
+            </div>
+            <div class="card-body">
+                <div class="d-grid gap-2">
+                    <a href="{{ url_for('admin.route_planning') }}" class="btn btn-primary">
+                        <i class="fas fa-route"></i> Yeni Rota Planla
+                    </a>
+                    <a href="{{ url_for('admin.stations') }}" class="btn btn-success">
+                        <i class="fas fa-map-marker-alt"></i> İstasyon Yönet
+                    </a>
+                    <a href="{{ url_for('admin.map_view') }}" class="btn btn-info">
+                        <i class="fas fa-map"></i> Haritayı Görüntüle
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle"></i> Sistem Bilgileri</h5>
+            </div>
+            <div class="card-body">
+                <ul class="list-group list-group-flush">
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Araç Kiralama Maliyeti:</span>
+                        <strong>200 ₺</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Km Başı Maliyet:</span>
+                        <strong>1 ₺/km</strong>
+                    </li>
+                    <li class="list-group-item d-flex justify-content-between">
+                        <span>Kiralık Araç Kapasitesi:</span>
+                        <strong>500 kg</strong>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

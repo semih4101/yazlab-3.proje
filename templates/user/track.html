@@ -1,0 +1,318 @@
+{% extends "base.html" %}
+
+{% block title %}Kargo Takip - {{ shipment.tracking_number }}{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{{ url_for('user.dashboard') }}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left"></i> Geri
+    </a>
+</div>
+
+<div class="row">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h4><i class="fas fa-box"></i> Kargo Detayları</h4>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-6">
+                        <p><strong>Takip Numarası:</strong><br>
+                            <code class="fs-5">{{ shipment.tracking_number }}</code>
+                        </p>
+                        <p><strong>İstasyon:</strong><br>
+                            {{ shipment.station.name }}
+                        </p>
+                        <p><strong>Ağırlık:</strong><br>
+                            {{ shipment.weight }} kg
+                        </p>
+                    </div>
+                    <div class="col-md-6">
+                        <p><strong>Durum:</strong><br>
+                            {% if shipment.status == 'pending' %}
+                            <span class="badge bg-warning fs-6">Bekliyor</span>
+                            {% elif shipment.status == 'planned' %}
+                            <span class="badge bg-info fs-6">Planlandı</span>
+                            {% elif shipment.status == 'in_transit' %}
+                            <span class="badge bg-primary fs-6">Yolda</span>
+                            {% elif shipment.status == 'delivered' %}
+                            <span class="badge bg-success fs-6">Teslim Edildi</span>
+                            {% endif %}
+                        </p>
+                        <p><strong>Oluşturma Tarihi:</strong><br>
+                            {{ shipment.created_at.strftime('%Y-%m-%d %H:%M') }}
+                        </p>
+                        {% if shipment.planned_date %}
+                        <p><strong>Planlanan Tarih:</strong><br>
+                            {{ shipment.planned_date }}
+                        </p>
+                        {% endif %}
+                    </div>
+                </div>
+                
+                <hr>
+                
+                <h5><i class="fas fa-timeline"></i> Kargo Durumu</h5>
+                <div class="timeline">
+                    <div class="timeline-item {% if shipment.status in ['pending', 'planned', 'in_transit', 'delivered'] %}active{% endif %}">
+                        <div class="timeline-marker"></div>
+                        <div class="timeline-content">
+                            <h6>Kargo Oluşturuldu</h6>
+                            <p class="text-muted">{{ shipment.created_at.strftime('%Y-%m-%d %H:%M') }}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="timeline-item {% if shipment.status in ['planned', 'in_transit', 'delivered'] %}active{% endif %}">
+                        <div class="timeline-marker"></div>
+                        <div class="timeline-content">
+                            <h6>Rota Planlandı</h6>
+                            {% if shipment.planned_date %}
+                            <p class="text-muted">{{ shipment.planned_date }}</p>
+                            {% else %}
+                            <p class="text-muted">Bekleniyor...</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                    
+                    <div class="timeline-item {% if shipment.status in ['in_transit', 'delivered'] %}active{% endif %}">
+                        <div class="timeline-marker"></div>
+                        <div class="timeline-content">
+                            <h6>Yola Çıktı</h6>
+                            <p class="text-muted">{% if shipment.status in ['in_transit', 'delivered'] %}Devam ediyor{% else %}Bekleniyor...{% endif %}</p>
+                        </div>
+                    </div>
+                    
+                    <div class="timeline-item {% if shipment.status == 'delivered' %}active{% endif %}">
+                        <div class="timeline-marker"></div>
+                        <div class="timeline-content">
+                            <h6>Teslim Edildi</h6>
+                            {% if shipment.delivery_date %}
+                            <p class="text-muted">{{ shipment.delivery_date }}</p>
+                            {% else %}
+                            <p class="text-muted">Bekleniyor...</p>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-4">
+        {% if route_info %}
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-route"></i> Rota Bilgisi</h5>
+            </div>
+            <div class="card-body">
+                <p><strong>Araç:</strong><br>
+                    {{ route_info.vehicle_name }}
+                </p>
+                <p><strong>Toplam Mesafe:</strong><br>
+                    {{ "%.2f"|format(route_info.total_distance) }} km
+                </p>
+                <p><strong>Tahmini Maliyet:</strong><br>
+                    {{ "%.2f"|format(route_info.total_cost) }} ₺
+                </p>
+                <p><strong>Diğer Kargo Sayısı:</strong><br>
+                    {{ route_info.shipment_count - 1 }}
+                </p>
+                
+                <div class="alert alert-info mt-3">
+                    <small>
+                        <i class="fas fa-info-circle"></i>
+                        Kargonuz {{ route_info.vehicle_name }} ile taşınacaktır.
+                    </small>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <div class="card">
+            <div class="card-body text-center py-5">
+                <i class="fas fa-hourglass-half fa-3x text-muted mb-3"></i>
+                <p class="text-muted">Henüz rota planlaması yapılmadı</p>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% if route_info %}
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-map-marked-alt"></i> Rota Haritası</h5>
+            </div>
+            <div class="card-body">
+                <div id="routeMap" style="height: 400px;"></div>
+                <div class="alert alert-info mt-3 mb-0">
+                    <i class="fas fa-info-circle"></i> <strong>Mavi marker:</strong> Kargonuzun bulunduğu istasyon | 
+                    <strong>Yeşil marker:</strong> Üniversite (Başlangıç/Bitiş) | 
+                    <strong>Kırmızı çizgi:</strong> Aracın rotası
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Initialize map
+    const map = L.map('routeMap').setView([40.7769, 29.9406], 11);
+    
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+    }).addTo(map);
+    
+    // Route data
+    const routeData = {{ route_info|tojson }};
+    const shipmentStation = {{ shipment.station.to_dict()|tojson }};
+    
+    // Draw route path
+    if (routeData.path_coordinates && routeData.path_coordinates.length > 0) {
+        const polyline = L.polyline(routeData.path_coordinates, {
+            color: '#dc3545',
+            weight: 5,
+            opacity: 0.7,
+            smoothFactor: 1
+        }).addTo(map);
+        
+        polyline.bindPopup(`
+            <div style="min-width: 200px;">
+                <h6 style="margin: 0 0 10px 0; color: #dc3545;">
+                    <i class="fas fa-truck"></i> ${routeData.vehicle_name}
+                </h6>
+                <hr style="margin: 10px 0;">
+                <div style="display: flex; justify-content: space-between;">
+                    <span><i class="fas fa-route"></i> Mesafe:</span>
+                    <strong>${routeData.total_distance.toFixed(2)} km</strong>
+                </div>
+                <div style="display: flex; justify-content: space-between;">
+                    <span><i class="fas fa-box"></i> Kargo:</span>
+                    <strong>${routeData.shipment_count} adet</strong>
+                </div>
+            </div>
+        `);
+        
+        // Fit map to route
+        map.fitBounds(polyline.getBounds(), { padding: [50, 50] });
+    }
+    
+    // Add shipment station marker (highlighted)
+    const shipmentMarker = L.marker([shipmentStation.latitude, shipmentStation.longitude], {
+        icon: L.divIcon({
+            className: 'custom-marker',
+            html: '<i class="fas fa-map-marker-alt fa-3x" style="color: #007bff;"></i>',
+            iconSize: [40, 40]
+        })
+    }).addTo(map);
+    
+    shipmentMarker.bindPopup(`
+        <div style="min-width: 150px;">
+            <h6 style="color: #007bff;"><i class="fas fa-map-marker-alt"></i> ${shipmentStation.name}</h6>
+            <hr style="margin: 8px 0;">
+            <p style="margin: 0;"><strong>Kargonuzun Konumu</strong></p>
+            <p style="margin: 5px 0 0 0; font-size: 0.9em;">
+                <i class="fas fa-box"></i> {{ shipment.tracking_number }}
+            </p>
+        </div>
+    `);
+    
+    // Add route stations (smaller markers)
+    if (routeData.route_order) {
+        routeData.route_order.forEach((stationId, index) => {
+            // Skip university (already marked differently) and shipment station
+            if (stationId == 13 || stationId == shipmentStation.id) return;
+            
+            fetch(`/api/stations/${stationId}`)
+                .then(res => res.json())
+                .then(station => {
+                    const marker = L.marker([station.latitude, station.longitude], {
+                        icon: L.divIcon({
+                            className: 'custom-marker',
+                            html: '<i class="fas fa-map-marker-alt fa-2x" style="color: #6c757d;"></i>',
+                            iconSize: [30, 30]
+                        })
+                    }).addTo(map);
+                    
+                    marker.bindPopup(`<b>${station.name}</b><br>Sıra: ${index + 1}`);
+                });
+        });
+    }
+    
+    // Add university marker (start/end point)
+    const universityMarker = L.marker([40.8152, 29.9309], {
+        icon: L.divIcon({
+            className: 'custom-marker',
+            html: '<i class="fas fa-university fa-3x" style="color: #28a745;"></i>',
+            iconSize: [40, 40]
+        })
+    }).addTo(map);
+    
+    universityMarker.bindPopup(`
+        <div>
+            <h6 style="color: #28a745;"><i class="fas fa-university"></i> Kocaeli Üniversitesi</h6>
+            <p style="margin: 5px 0 0 0; font-size: 0.9em;">Başlangıç ve Bitiş Noktası</p>
+        </div>
+    `);
+});
+</script>
+{% endif %}
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.timeline {
+    position: relative;
+    padding: 20px 0;
+}
+
+.timeline-item {
+    position: relative;
+    padding-left: 40px;
+    padding-bottom: 30px;
+}
+
+.timeline-item::before {
+    content: '';
+    position: absolute;
+    left: 10px;
+    top: 30px;
+    height: 100%;
+    width: 2px;
+    background: #e0e0e0;
+}
+
+.timeline-item:last-child::before {
+    display: none;
+}
+
+.timeline-marker {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #e0e0e0;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 2px #e0e0e0;
+}
+
+.timeline-item.active .timeline-marker {
+    background: #28a745;
+    box-shadow: 0 0 0 2px #28a745;
+}
+
+.timeline-content h6 {
+    margin-bottom: 5px;
+    font-weight: 600;
+}
+
+.timeline-item.active .timeline-content h6 {
+    color: #28a745;
+}
+</style>
+{% endblock %}

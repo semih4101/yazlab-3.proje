@@ -1,0 +1,285 @@
+{% extends "base.html" %}
+
+{% block title %}Rota Haritas - Kargo Rota Planlama{% endblock %}
+
+{% block content %}
+<div class="container-fluid p-0">
+    <div class="row g-0">
+        <!-- Sidebar -->
+        <div class="col-md-3 bg-light border-end" style="max-height: 100vh; overflow-y: auto;">
+            <div class="p-3">
+                <h5>Senaryolar</h5>
+                <div id="scenarioList" class="list-group">
+                    <!-- Dynamically populated -->
+                </div>
+            </div>
+            
+            <div class="p-3 border-top">
+                <h6>Rota Detayları</h6>
+                <div id="routeDetails">
+                    <p class="text-muted">Haritada bir rota seç</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Map -->
+        <div class="col-md-9">
+            <div id="map" style="height: 100vh; position: relative;">
+                <!-- Map will be rendered here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .scenario-item {
+        cursor: pointer;
+        padding: 10px;
+        border-radius: 5px;
+        margin-bottom: 5px;
+        border-left: 4px solid #ddd;
+        transition: all 0.3s;
+    }
+    
+    .scenario-item:hover {
+        background-color: #e9ecef;
+        border-left-color: #007bff;
+    }
+    
+    .scenario-item.active {
+        background-color: #007bff;
+        color: white;
+        border-left-color: #0056b3;
+    }
+    
+    .route-color-badge {
+        display: inline-block;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        margin-right: 8px;
+        vertical-align: middle;
+    }
+</style>
+
+<script>
+    const routeColors = [
+        '#FF5733', '#33FF57', '#3357FF', '#FF33F1',
+        '#F1FF33', '#33FFF1', '#FF8C33', '#8C33FF',
+        '#FF3366', '#33FF99', '#FFCC33', '#3366FF'
+    ];
+    
+    let map;
+    let scenarios = [];
+    let currentScenario = null;
+    let routePolylines = [];
+    let stationMarkers = [];
+    let routePopups = [];
+    let universityMarker;
+    
+    // Initialize map
+    function initMap() {
+        // Center on Kocaeli University
+        const centerLat = 40.8244;
+        const centerLon = 29.9189;
+        
+        map = L.map('map').setView([centerLat, centerLon], 11);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Add university marker
+        universityMarker = L.circleMarker([centerLat, centerLon], {
+            radius: 10,
+            fillColor: '#FF0000',
+            color: '#8B0000',
+            weight: 3,
+            opacity: 1,
+            fillOpacity: 0.8
+        }).addTo(map).bindPopup('Kocaeli Universitesi (Baslangic Noktasi)');
+    }
+    
+    // Load scenarios
+    async function loadScenarios() {
+        try {
+            const response = await fetch('/api/scenarios');
+            scenarios = await response.json();
+            renderScenarios();
+        } catch (error) {
+            console.error('Error loading scenarios:', error);
+        }
+    }
+    
+    // Render scenario list
+    function renderScenarios() {
+        const list = document.getElementById('scenarioList');
+        list.innerHTML = '';
+        
+        scenarios.forEach(scenario => {
+            const item = document.createElement('div');
+            item.className = 'scenario-item';
+            item.innerHTML = `
+                <strong>${scenario.name}</strong><br>
+                <small class="text-muted">${scenario.scenario_type}</small><br>
+                <small>Araclar: ${scenario.total_vehicles_used}, Maliyet: ${scenario.total_cost.toFixed(2)}</small>
+            `;
+            item.onclick = () => loadScenario(scenario.id, item);
+            list.appendChild(item);
+        });
+    }
+    
+    // Load and display scenario with routes
+    async function loadScenario(scenarioId, element) {
+        try {
+            // Update UI
+            document.querySelectorAll('.scenario-item').forEach(el => el.classList.remove('active'));
+            element.classList.add('active');
+            
+            // Clear existing routes
+            routePolylines.forEach(line => map.removeLayer(line));
+            stationMarkers.forEach(marker => map.removeLayer(marker));
+            routePopups.forEach(p => map.removeLayer(p));
+            routePolylines = [];
+            stationMarkers = [];
+            routePopups = [];
+            map.closePopup();
+            
+            // Load scenario data
+            const response = await fetch(`/api/scenarios/${scenarioId}`);
+            const data = await response.json();
+            const scenario = data.scenario;
+            const routes = data.routes;
+            
+            // Display routes on map
+            routes.forEach((route, routeIndex) => {
+                const color = routeColors[routeIndex % routeColors.length];
+                
+                // Draw route path
+                if (route.path_coordinates && route.path_coordinates.length > 0) {
+                    const polyline = L.polyline(route.path_coordinates, {
+                        color: color,
+                        weight: 3,
+                        opacity: 0.7,
+                        dashArray: routeIndex % 2 === 0 ? '5, 5' : undefined
+                    }).addTo(map);
+                    
+                    routePolylines.push(polyline);
+                    
+                    // Add route info popup
+                    const routeInfo = `
+                        <strong>Rota ${routeIndex + 1}</strong><br>
+                        Arac: ${route.vehicle_name}<br>
+                        Mesafe: ${route.total_distance.toFixed(2)} km<br>
+                        Maliyet: ${route.total_cost.toFixed(2)} birim<br>
+                        Agirlík: ${route.total_weight.toFixed(0)} kg<br>
+                        Kargosu: ${route.shipment_count} adet
+                    `;
+                    
+                    const midPoint = route.path_coordinates[Math.floor(route.path_coordinates.length / 2)];
+                    const popup = L.popup()
+                        .setLatLng(midPoint)
+                        .setContent(routeInfo)
+                        .addTo(map);
+                    routePopups.push(popup);
+                }
+                
+                // Add station markers
+                route.stations.forEach(station => {
+                    const marker = L.circleMarker(
+                        [station.latitude, station.longitude],
+                        {
+                            radius: 6,
+                            fillColor: color,
+                            color: 'white',
+                            weight: 2,
+                            opacity: 1,
+                            fillOpacity: 0.8
+                        }
+                    ).addTo(map).bindPopup(`${station.name}<br>Rota ${routeIndex + 1}`);
+                    
+                    stationMarkers.push(marker);
+                });
+            });
+            
+            // Display scenario details
+            updateRouteDetails(scenario, routes);
+            
+            // Fit map bounds
+            if (routePolylines.length > 0) {
+                const group = new L.featureGroup(routePolylines);
+                map.fitBounds(group.getBounds().pad(0.1));
+            }
+            
+        } catch (error) {
+            console.error('Error loading scenario:', error);
+        }
+    }
+    
+    // Update route details panel
+    function updateRouteDetails(scenario, routes) {
+        const details = document.getElementById('routeDetails');
+        
+        let html = `
+            <div class="mb-3">
+                <h6>${scenario.name}</h6>
+                <dl class="row">
+                    <dt class="col-sm-8">Toplam Maliyet:</dt>
+                    <dd class="col-sm-4"><strong>${scenario.total_cost.toFixed(2)}</strong> birim</dd>
+                    
+                    <dt class="col-sm-8">Toplam Mesafe:</dt>
+                    <dd class="col-sm-4"><strong>${scenario.total_distance.toFixed(2)}</strong> km</dd>
+                    
+                    <dt class="col-sm-8">Kargou Sayisi:</dt>
+                    <dd class="col-sm-4"><strong>${scenario.total_shipments}</strong></dd>
+                    
+                    <dt class="col-sm-8">Toplam Agirlík:</dt>
+                    <dd class="col-sm-4"><strong>${scenario.total_weight.toFixed(0)}</strong> kg</dd>
+                    
+                    <dt class="col-sm-8">Kullanilan Araclar:</dt>
+                    <dd class="col-sm-4"><strong>${scenario.total_vehicles_used}</strong></dd>
+                    
+                    <dt class="col-sm-8">Kiralanan Araclar:</dt>
+                    <dd class="col-sm-4"><strong>${scenario.vehicles_rented}</strong></dd>
+                </dl>
+            </div>
+        `;
+        
+        html += '<h6>Rotalar:</h6><div class="accordion accordion-flush">';
+        
+        routes.forEach((route, index) => {
+            const color = routeColors[index % routeColors.length];
+            html += `
+                <div class="accordion-item">
+                    <h2 class="accordion-header">
+                        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#route${index}">
+                            <span class="route-color-badge" style="background-color: ${color};"></span>
+                            Rota ${index + 1} - ${route.vehicle_name}
+                        </button>
+                    </h2>
+                    <div id="route${index}" class="accordion-collapse collapse" data-bs-parent="#routeDetails">
+                        <div class="accordion-body">
+                            <strong>Mesafe:</strong> ${route.total_distance.toFixed(2)} km<br>
+                            <strong>Maliyet:</strong> ${route.total_cost.toFixed(2)} birim<br>
+                            <strong>Agirlík:</strong> ${route.total_weight.toFixed(0)} kg<br>
+                            <strong>Kargosu:</strong> ${route.shipment_count} adet<br>
+                            <strong>Istasyonlar:</strong> ${route.route_order.join(' → ')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        });
+        
+        html += '</div>';
+        details.innerHTML = html;
+    }
+    
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', () => {
+        initMap();
+        loadScenarios();
+    });
+</script>
+
+{% endblock %}

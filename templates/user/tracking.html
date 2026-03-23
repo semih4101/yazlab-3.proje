@@ -1,0 +1,266 @@
+{% extends "base.html" %}
+
+{% block title %}Kargo Takip - Kargo Rota Planlama{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <h2>Kargo Takip</h2>
+            <p class="text-muted">Gonderdigi kargolarinin durumunu takip et ve rotasini haritada gör</p>
+        </div>
+    </div>
+    
+    <!-- Shipments List -->
+    <div class="row">
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Kargolarim</h5>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-hover" id="shipmentsTable">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Takip Numarasi</th>
+                                    <th>Istasyon</th>
+                                    <th>Agirlík</th>
+                                    <th>Durum</th>
+                                    <th>Planli Tarih</th>
+                                    <th>Arac</th>
+                                    <th>Islem</th>
+                                </tr>
+                            </thead>
+                            <tbody id="shipmentList">
+                                <!-- Dynamically populated -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Shipment Details -->
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Seçili Kargo Detaylari</h5>
+                </div>
+                <div class="card-body">
+                    <div id="shipmentDetails">
+                        <p class="text-muted">Yukaridaki tablodan bir kargo seç</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Map -->
+    <div class="row mt-4">
+        <div class="col-md-12">
+            <div class="card">
+                <div class="card-header">
+                    <h5>Rota Haritas</h5>
+                </div>
+                <div class="card-body">
+                    <div id="map" style="height: 400px;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .status-badge {
+        font-weight: 500;
+    }
+    
+    .status-pending { background-color: #ffc107; color: black; }
+    .status-planned { background-color: #17a2b8; color: white; }
+    .status-in_transit { background-color: #007bff; color: white; }
+    .status-delivered { background-color: #28a745; color: white; }
+    
+    .shipment-row {
+        cursor: pointer;
+    }
+    
+    .shipment-row.active {
+        background-color: #e9ecef !important;
+    }
+</style>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    let userShipments = [];
+    let selectedShipment = null;
+    let map;
+    let routePolyline;
+    
+    // Initialize map
+    function initMap() {
+        const centerLat = 40.8244;
+        const centerLon = 29.9189;
+        
+        map = L.map('map').setView([centerLat, centerLon], 11);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        
+        // Add university marker
+        L.circleMarker([centerLat, centerLon], {
+            radius: 10,
+            fillColor: '#FF0000',
+            color: '#8B0000',
+            weight: 3,
+            opacity: 1,
+            fillOpacity: 0.8
+        }).addTo(map).bindPopup('Kocaeli Universitesi (Baslangic Noktasi)');
+    }
+    
+    // Load user's shipments
+    async function loadShipments() {
+        try {
+            const response = await fetch('/api/user/shipments');
+            if (response.status === 401) {
+                window.location.href = '/auth/login';
+                return;
+            }
+            userShipments = await response.json();
+            renderShipmentTable();
+        } catch (error) {
+            console.error('Error loading shipments:', error);
+            document.getElementById('shipmentList').innerHTML = 
+                '<tr><td colspan="7" class="text-danger">Kargolar yüklenemedi</td></tr>';
+        }
+    }
+    
+    // Render shipments table
+    function renderShipmentTable() {
+        const tbody = document.getElementById('shipmentList');
+        tbody.innerHTML = '';
+        
+        if (userShipments.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center">Hic kargo gonderilmemis</td></tr>';
+            return;
+        }
+        
+        userShipments.forEach((shipment, index) => {
+            const statusMap = {
+                'pending': 'Bekleme',
+                'planned': 'Planlanmis',
+                'in_transit': 'Yolda',
+                'delivered': 'Teslim Edildi'
+            };
+            
+            const row = document.createElement('tr');
+            row.className = 'shipment-row';
+            row.dataset.index = index;
+            row.innerHTML = `
+                <td><code>${shipment.tracking_number}</code></td>
+                <td>${shipment.station_name || 'N/A'}</td>
+                <td>${shipment.weight.toFixed(2)} kg</td>
+                <td><span class="badge status-${shipment.status}">${statusMap[shipment.status] || shipment.status}</span></td>
+                <td>${shipment.planned_date || '-'}</td>
+                <td>${shipment.route_id ? `Rota ${shipment.route_id}` : '-'}</td>
+                <td><button class="btn btn-sm btn-info" onclick="selectShipment(${index})">Goster</button></td>
+            `;
+            row.onclick = () => selectShipment(index);
+            tbody.appendChild(row);
+        });
+    }
+    
+    // Select shipment and show details
+    async function selectShipment(index) {
+        selectedShipment = userShipments[index];
+        
+        // Update UI
+        document.querySelectorAll('.shipment-row').forEach(row => row.classList.remove('active'));
+        document.querySelectorAll('.shipment-row')[index].classList.add('active');
+        
+        // Show details
+        const statusMap = {
+            'pending': 'Bekleme',
+            'planned': 'Planlanmis',
+            'in_transit': 'Yolda',
+            'delivered': 'Teslim Edildi'
+        };
+        
+        let detailsHtml = `
+            <dl class="row">
+                <dt class="col-sm-6">Takip Numarasi:</dt>
+                <dd class="col-sm-6"><code>${selectedShipment.tracking_number}</code></dd>
+                
+                <dt class="col-sm-6">Istasyon:</dt>
+                <dd class="col-sm-6">${selectedShipment.station_name || 'N/A'}</dd>
+                
+                <dt class="col-sm-6">Agirlík:</dt>
+                <dd class="col-sm-6">${selectedShipment.weight.toFixed(2)} kg</dd>
+                
+                <dt class="col-sm-6">Durum:</dt>
+                <dd class="col-sm-6"><span class="badge status-${selectedShipment.status}">${statusMap[selectedShipment.status] || selectedShipment.status}</span></dd>
+                
+                <dt class="col-sm-6">Planli Tarih:</dt>
+                <dd class="col-sm-6">${selectedShipment.planned_date || '-'}</dd>
+                
+                <dt class="col-sm-6">Olustrulma:</dt>
+                <dd class="col-sm-6">${new Date(selectedShipment.created_at).toLocaleDateString('tr-TR')}</dd>
+            </dl>
+        `;
+        
+        // Load route if shipment is planned
+        if (selectedShipment.route_id) {
+            try {
+                const response = await fetch(`/api/routes/${selectedShipment.route_id}`);
+                const routeData = await response.json();
+                
+                detailsHtml += `
+                    <hr>
+                    <h6>Rota Bilgileri</h6>
+                    <dl class="row">
+                        <dt class="col-sm-6">Arac:</dt>
+                        <dd class="col-sm-6">${routeData.vehicle_name}</dd>
+                        
+                        <dt class="col-sm-6">Mesafe:</dt>
+                        <dd class="col-sm-6">${routeData.total_distance.toFixed(2)} km</dd>
+                        
+                        <dt class="col-sm-6">Toplam Maliyet:</dt>
+                        <dd class="col-sm-6">${routeData.total_cost.toFixed(2)} birim</dd>
+                        
+                        <dt class="col-sm-6">Topla Kargo:</dt>
+                        <dd class="col-sm-6">${routeData.shipment_count} adet</dd>
+                    </dl>
+                `;
+                
+                // Display route on map
+                if (routeData.path_coordinates && routeData.path_coordinates.length > 0) {
+                    if (routePolyline) {
+                        map.removeLayer(routePolyline);
+                    }
+                    
+                    routePolyline = L.polyline(routeData.path_coordinates, {
+                        color: '#007bff',
+                        weight: 3,
+                        opacity: 0.7
+                    }).addTo(map);
+                    
+                    map.fitBounds(routePolyline.getBounds().pad(0.1));
+                }
+            } catch (error) {
+                console.error('Error loading route:', error);
+            }
+        }
+        
+        document.getElementById('shipmentDetails').innerHTML = detailsHtml;
+    }
+    
+    // Initialize on load
+    document.addEventListener('DOMContentLoaded', () => {
+        initMap();
+        loadShipments();
+    });
+</script>
+
+{% endblock %}

@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+
+{% block title %}Senaryo Analizi - Kargo Rota Planlama{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-md-12">
+            <h2>Senaryo Analizi ve Karsilastirma</h2>
+            <p class="text-muted">Tum senaryoların maliyet, mesafe ve verimlilik karsilastirmasi</p>
+        </div>
+    </div>
+    
+    <!-- Summary Statistics -->
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="card-title">Toplam Senaryo</h6>
+                    <h2 id="totalScenarios">0</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="card-title">Toplam Maliyet</h6>
+                    <h2 id="totalCost">0</h2>
+                    <small class="text-muted">birim</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="card-title">Toplam Mesafe</h6>
+                    <h2 id="totalDistance">0</h2>
+                    <small class="text-muted">km</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="card-title">Toplam Kargo</h6>
+                    <h2 id="totalShipments">0</h2>
+                    <small class="text-muted">adet</small>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Tabs -->
+    <ul class="nav nav-tabs mb-4" role="tablist">
+        <li class="nav-item">
+            <a class="nav-link active" data-bs-toggle="tab" href="#tableView">Tablo Gorusu</a>
+        </li>
+        <li class="nav-item">
+            <a class="nav-link" data-bs-toggle="tab" href="#chartView">Grafik Gorusu</a>
+        </li>
+    </ul>
+    
+    <!-- Table View -->
+    <div id="tableView" class="tab-pane fade show active">
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead class="table-light">
+                    <tr>
+                        <th>Senaryo Adi</th>
+                        <th>Tip</th>
+                        <th>Araclar</th>
+                        <th>Kargo</th>
+                        <th>Agirlík (kg)</th>
+                        <th>Mesafe (km)</th>
+                        <th>Maliyet (birim)</th>
+                        <th>Ortalama Maliyet/kg</th>
+                        <th>Islem</th>
+                    </tr>
+                </thead>
+                <tbody id="scenarioTable">
+                    <!-- Dynamically populated -->
+                </tbody>
+            </table>
+        </div>
+    </div>
+    
+    <!-- Chart View -->
+    <div id="chartView" class="tab-pane fade">
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h6>Maliyet Karsilastirmasi</h6>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="costChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h6>Mesafe Karsilastirmasi</h6>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="distanceChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row mt-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h6>Ara Kullanimi</h6>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="vehicleChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h6>Maliyet/Kg Verimi</h6>
+                    </div>
+                    <div class="card-body">
+                        <canvas id="efficiencyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@3.9.1/dist/chart.min.js"></script>
+<script>
+    let scenarios = [];
+    let charts = {};
+    
+    // Load scenarios
+    async function loadScenarios() {
+        try {
+            const response = await fetch('/api/scenarios');
+            scenarios = await response.json();
+            renderTable();
+            updateStats();
+            initCharts();
+        } catch (error) {
+            console.error('Error loading scenarios:', error);
+        }
+    }
+    
+    // Render scenarios table
+    function renderTable() {
+        const tbody = document.getElementById('scenarioTable');
+        tbody.innerHTML = '';
+        
+        scenarios.forEach(scenario => {
+            const costPerKg = scenario.total_weight > 0 ? (scenario.total_cost / scenario.total_weight).toFixed(2) : 'N/A';
+            
+            const row = document.createElement('tr');
+            row.innerHTML = `
+                <td><strong>${scenario.name}</strong></td>
+                <td><span class="badge bg-info">${scenario.scenario_type.replace('_', ' ')}</span></td>
+                <td>${scenario.total_vehicles_used}</td>
+                <td>${scenario.total_shipments}</td>
+                <td>${scenario.total_weight.toFixed(0)}</td>
+                <td>${scenario.total_distance.toFixed(2)}</td>
+                <td>${scenario.total_cost.toFixed(2)}</td>
+                <td>${costPerKg}</td>
+                <td>
+                    <a href="/admin/scenarios/${scenario.id}" class="btn btn-sm btn-primary">Detay</a>
+                    <a href="/admin/map?scenario=${scenario.id}" class="btn btn-sm btn-success">Harita</a>
+                </td>
+            `;
+            tbody.appendChild(row);
+        });
+    }
+    
+    // Update statistics
+    function updateStats() {
+        const total = scenarios.length;
+        const totalCost = scenarios.reduce((sum, s) => sum + s.total_cost, 0);
+        const totalDist = scenarios.reduce((sum, s) => sum + s.total_distance, 0);
+        const totalShips = scenarios.reduce((sum, s) => sum + s.total_shipments, 0);
+        
+        document.getElementById('totalScenarios').textContent = total;
+        document.getElementById('totalCost').textContent = totalCost.toFixed(2);
+        document.getElementById('totalDistance').textContent = totalDist.toFixed(2);
+        document.getElementById('totalShipments').textContent = totalShips;
+    }
+    
+    // Initialize charts
+    function initCharts() {
+        const ctx = {};
+        const labels = scenarios.map(s => s.name.substring(0, 15));
+        
+        // Cost Chart
+        ctx.cost = document.getElementById('costChart').getContext('2d');
+        charts.cost = new Chart(ctx.cost, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Toplam Maliyet (birim)',
+                    data: scenarios.map(s => s.total_cost),
+                    backgroundColor: '#007bff',
+                    borderColor: '#0056b3',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+        
+        // Distance Chart
+        ctx.distance = document.getElementById('distanceChart').getContext('2d');
+        charts.distance = new Chart(ctx.distance, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Toplam Mesafe (km)',
+                    data: scenarios.map(s => s.total_distance),
+                    backgroundColor: '#28a745',
+                    borderColor: '#1e7e34',
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+        
+        // Vehicle Chart
+        ctx.vehicle = document.getElementById('vehicleChart').getContext('2d');
+        charts.vehicle = new Chart(ctx.vehicle, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Kullanilan Araclar',
+                        data: scenarios.map(s => s.total_vehicles_used),
+                        borderColor: '#ffc107',
+                        backgroundColor: 'rgba(255, 193, 7, 0.1)',
+                        tension: 0.4,
+                        borderWidth: 2
+                    },
+                    {
+                        label: 'Kiralanan Araclar',
+                        data: scenarios.map(s => s.vehicles_rented),
+                        borderColor: '#dc3545',
+                        backgroundColor: 'rgba(220, 53, 69, 0.1)',
+                        tension: 0.4,
+                        borderWidth: 2
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+        
+        // Efficiency Chart
+        ctx.efficiency = document.getElementById('efficiencyChart').getContext('2d');
+        charts.efficiency = new Chart(ctx.efficiency, {
+            type: 'radar',
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: 'Maliyet/kg Verimi (dusuk daha iyi)',
+                    data: scenarios.map(s => s.total_weight > 0 ? (s.total_cost / s.total_weight) : 0),
+                    borderColor: '#17a2b8',
+                    backgroundColor: 'rgba(23, 162, 184, 0.2)',
+                    borderWidth: 2,
+                    pointBackgroundColor: '#17a2b8'
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    r: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    }
+    
+    // Initialize on load
+    document.addEventListener('DOMContentLoaded', loadScenarios);
+</script>
+
+{% endblock %}

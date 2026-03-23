@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}Senaryo Detayı - {{ scenario.name }}{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{{ url_for('admin.scenarios') }}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left"></i> Geri
+    </a>
+    <form method="POST" action="{{ url_for('admin.recalculate_scenario', scenario_id=scenario.id) }}" class="d-inline ms-2">
+        <button type="submit" class="btn btn-outline-primary">
+            <i class="fas fa-rotate"></i> İstatistikleri Yeniden Hesapla
+        </button>
+    </form>
+</div>
+
+<div class="card mb-4">
+    <div class="card-header">
+        <h4><i class="fas fa-info-circle"></i> Senaryo Bilgileri</h4>
+    </div>
+    <div class="card-body">
+        <div class="row">
+            <div class="col-md-6">
+                <p><strong>Senaryo Adı:</strong> {{ scenario.name }}</p>
+                <p><strong>Tip:</strong> 
+                    {% if scenario.scenario_type == 'unlimited_vehicles' %}
+                    <span class="badge bg-primary">Sınırsız Araç</span>
+                    {% elif scenario.scenario_type == 'limited_vehicles_max_weight' %}
+                    <span class="badge bg-success">Max Ağırlık</span>
+                    {% else %}
+                    <span class="badge bg-info">Max Sayı</span>
+                    {% endif %}
+                </p>
+                <p><strong>Planlanan Tarih:</strong> {{ scenario.planned_date }}</p>
+                <p><strong>Durum:</strong> 
+                    <span class="badge bg-{{ 'success' if scenario.status == 'active' else 'secondary' }}">
+                        {{ scenario.status }}
+                    </span>
+                </p>
+            </div>
+            <div class="col-md-6">
+                <p><strong>Toplam Araç:</strong> {{ scenario.total_vehicles_used }}</p>
+                <p><strong>Kiralanan Araç:</strong> {{ scenario.vehicles_rented }}</p>
+                <p><strong>Toplam Mesafe:</strong> {{ "%.2f"|format(scenario.total_distance) }} km</p>
+                <p><strong>Toplam Maliyet:</strong> {{ "%.2f"|format(scenario.total_cost) }} ₺</p>
+                <p><strong>Kargo Sayısı:</strong> {{ scenario.total_shipments }}</p>
+                <p><strong>Toplam Ağırlık:</strong> {{ "%.2f"|format(scenario.total_weight) }} kg</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h4><i class="fas fa-route"></i> Rota Detayları</h4>
+    </div>
+    <div class="card-body">
+        {% for route in routes %}
+        <div class="card mb-3">
+            <div class="card-header bg-light">
+                <div class="d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">
+                        <i class="fas fa-truck"></i> {{ route.vehicle.name }}
+                    </h5>
+                    <div>
+                        <span class="badge bg-primary">{{ route.total_distance|round(2) }} km</span>
+                        <span class="badge bg-success">{{ route.total_cost|round(2) }} ₺</span>
+                        <span class="badge bg-info">{{ route.total_weight|round(2) }} kg</span>
+                    </div>
+                </div>
+            </div>
+            <div class="card-body">
+                <h6>Güzergah:</h6>
+                <ol class="mb-3">
+                    {% for station_id in route.route_order %}
+                        {% set station = stations.get(station_id) %}
+                    <li>{{ station.name if station else "İstasyon #" + station_id|string }}</li>
+                    {% endfor %}
+                </ol>
+                
+                <h6>Kargolar ({{ route.shipments|length }}):</h6>
+                <div class="table-responsive">
+                    <table class="table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Takip No</th>
+                                <th>Gönderen</th>
+                                <th>İstasyon</th>
+                                <th>Ağırlık</th>
+                                <th>Durum</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for shipment in route.shipments %}
+                            <tr>
+                                <td><code>{{ shipment.tracking_number }}</code></td>
+                                <td>{{ shipment.sender.username }}</td>
+                                <td>{{ shipment.station.name }}</td>
+                                <td>{{ shipment.weight }} kg</td>
+                                <td>
+                                    <span class="badge bg-{{ 'warning' if shipment.status == 'pending' else 'success' if shipment.status == 'delivered' else 'info' }}">
+                                        {{ shipment.status }}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card mt-4">
+    <div class="card-header">
+        <h4><i class="fas fa-chart-bar"></i> Maliyet Analizi</h4>
+    </div>
+    <div class="card-body">
+        <canvas id="costChart"></canvas>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Cost analysis chart
+const ctx = document.getElementById('costChart').getContext('2d');
+const routeData = {{ routes_data|tojson }};
+
+const labels = routeData.map((r, i) => `Rota ${i+1}`);
+const travelCosts = routeData.map(r => r.total_distance);
+const totalCosts = routeData.map(r => r.total_cost);
+
+new Chart(ctx, {
+    type: 'bar',
+    data: {
+        labels: labels,
+        datasets: [{
+            label: 'Mesafe (km)',
+            data: travelCosts,
+            backgroundColor: 'rgba(54, 162, 235, 0.5)',
+            borderColor: 'rgba(54, 162, 235, 1)',
+            borderWidth: 1
+        }, {
+            label: 'Maliyet (₺)',
+            data: totalCosts,
+            backgroundColor: 'rgba(255, 99, 132, 0.5)',
+            borderColor: 'rgba(255, 99, 132, 1)',
+            borderWidth: 1
+        }]
+    },
+    options: {
+        responsive: true,
+        scales: {
+            y: {
+                beginAtZero: true
+            }
+        }
+    }
+});
+</script>
+{% endblock %}

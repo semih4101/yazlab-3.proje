@@ -1,0 +1,211 @@
+{% extends "base.html" %}
+
+{% block title %}Rota Planlama{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="fas fa-route"></i> Rota Planlama</h2>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#planRouteModal">
+        <i class="fas fa-play"></i> Rota Planlaması Başlat
+    </button>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-box"></i> Bekleyen Kargolar (İstasyon Bazlı)</h5>
+            </div>
+            <div class="card-body">
+                {% if station_data %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>İstasyon</th>
+                                <th>Kargo Sayısı</th>
+                                <th>Toplam Ağırlık</th>
+                                <th>Konum</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for station_id, data in station_data.items() %}
+                            <tr>
+                                <td><strong>{{ data.station.name }}</strong></td>
+                                <td><span class="badge bg-primary">{{ data.count }}</span></td>
+                                <td>{{ "%.2f"|format(data.total_weight) }} kg</td>
+                                <td>{{ "%.4f"|format(data.station.latitude) }}, {{ "%.4f"|format(data.station.longitude) }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                        <tfoot>
+                            <tr class="table-info">
+                                <td><strong>TOPLAM</strong></td>
+                                <td><strong>{{ station_data.values()|sum(attribute='count') }}</strong></td>
+                                <td><strong>{{ "%.2f"|format(station_data.values()|sum(attribute='total_weight')) }} kg</strong></td>
+                                <td></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center py-5">
+                    <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+                    <p class="text-muted">Bekleyen kargo bulunmuyor</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-truck"></i> Mevcut Araçlar</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    {% for vehicle in vehicles %}
+                    <div class="col-md-4 mb-3">
+                        <div class="card">
+                            <div class="card-body text-center">
+                                <h5>{{ vehicle.name }}</h5>
+                                <p class="mb-0"><strong>{{ vehicle.capacity }} kg</strong></p>
+                                <small class="text-muted">Kapasite</small>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Plan Route Modal -->
+<div class="modal fade" id="planRouteModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="fas fa-route"></i> Rota Planlaması</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="planRouteForm">
+                    <div class="mb-3">
+                        <label for="scenario_name" class="form-label">Senaryo Adı</label>
+                        <input type="text" class="form-control" id="scenario_name" name="scenario_name" required>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label class="form-label">Senaryo Tipi</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="scenario_type" id="unlimited" value="unlimited_vehicles" checked>
+                            <label class="form-check-label" for="unlimited">
+                                <strong>Sınırsız Araç</strong><br>
+                                <small class="text-muted">Minimum maliyetle kaç araç gerekir?</small>
+                            </label>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="radio" name="scenario_type" id="limited_weight" value="limited_vehicles_max_weight">
+                            <label class="form-check-label" for="limited_weight">
+                                <strong>Belirli Araç - Maksimum Ağırlık</strong><br>
+                                <small class="text-muted">Mevcut araçlarla maksimum ağırlık taşınsın</small>
+                            </label>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input class="form-check-input" type="radio" name="scenario_type" id="limited_count" value="limited_vehicles_max_count">
+                            <label class="form-check-label" for="limited_count">
+                                <strong>Belirli Araç - Maksimum Sayı</strong><br>
+                                <small class="text-muted">Mevcut araçlarla maksimum kargo sayısı taşınsın</small>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <div class="alert alert-info">
+                        <i class="fas fa-info-circle"></i> 
+                        Rota planlaması yapıldıktan sonra kargoların durumu "planlı" olarak güncellenecektir.
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">İptal</button>
+                <button type="button" class="btn btn-primary" id="startPlanning">
+                    <i class="fas fa-play"></i> Planlamayı Başlat
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Loading Modal -->
+<div class="modal fade" id="loadingModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body text-center py-5">
+                <div class="spinner-border text-primary mb-3" role="status" style="width: 3rem; height: 3rem;">
+                    <span class="visually-hidden">Yükleniyor...</span>
+                </div>
+                <h5>Rota Planlaması Yapılıyor...</h5>
+                <p class="text-muted">Lütfen bekleyin</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.getElementById('startPlanning').addEventListener('click', async function() {
+    const scenarioName = document.getElementById('scenario_name').value;
+    const scenarioType = document.querySelector('input[name="scenario_type"]:checked').value;
+    
+    if (!scenarioName) {
+        alert('Lütfen senaryo adı girin');
+        return;
+    }
+    
+    // Close plan modal and show loading
+    const planModal = bootstrap.Modal.getInstance(document.getElementById('planRouteModal'));
+    planModal.hide();
+    
+    const loadingModal = new bootstrap.Modal(document.getElementById('loadingModal'));
+    loadingModal.show();
+    
+    try {
+        const response = await fetch('/api/plan-routes', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                scenario_name: scenarioName,
+                scenario_type: scenarioType
+            })
+        });
+        
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        }
+        
+        const data = await response.json();
+        
+        loadingModal.hide();
+        
+        if (data.success) {
+            alert(`✓ ${data.message}\n\nSenaryo ID: ${data.scenario.id}\nToplam Maliyet: ${data.scenario.total_cost.toFixed(2)} ₺`);
+            window.location.href = `/admin/scenarios/${data.scenario.id}`;
+        } else {
+            alert('Hata: ' + data.error);
+        }
+    } catch (error) {
+        loadingModal.hide();
+        alert('Bir hata oluştu: ' + error.message);
+        console.error('Planning error:', error);
+    }
+});
+</script>
+{% endblock %}

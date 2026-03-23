@@ -1,0 +1,358 @@
+{% extends "base.html" %}
+
+{% block title %}Harita Görünümü{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="fas fa-map"></i> Harita Görünümü</h2>
+    <div>
+        <select class="form-select" id="scenarioSelect">
+            <option value="">Tüm İstasyonlar</option>
+            {% for scenario in scenarios %}
+            <option value="{{ scenario.id }}">{{ scenario.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div id="map"></div>
+        <div id="routeLegend" class="mt-3" style="display: none;">
+            <h6><i class="fas fa-list"></i> Rota Renkleri</h6>
+            <div id="legendContent" class="d-flex flex-wrap gap-3"></div>
+        </div>
+    </div>
+</div>
+
+<div class="row mt-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-info-circle"></i> Harita Kontrolleri</h5>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <p><i class="fas fa-mouse-pointer text-primary"></i> <strong>Rotaya Tıkla:</strong> Diğerleri soluklaşır</p>
+                    </div>
+                    <div class="col-md-3">
+                        <p><i class="fas fa-hand-pointer text-success"></i> <strong>Legend'a Tıkla:</strong> O rotayı göster</p>
+                    </div>
+                    <div class="col-md-3">
+                        <p><i class="fas fa-mouse text-warning"></i> <strong>Üzerine Gel:</strong> Rota kalınlaşır</p>
+                    </div>
+                    <div class="col-md-3">
+                        <p><i class="fas fa-map text-info"></i> <strong>Haritaya Tıkla:</strong> Tümünü göster</p>
+                    </div>
+                </div>
+                <hr>
+                <div class="alert alert-info mb-0">
+                    <i class="fas fa-info-circle"></i> <strong>İpucu:</strong> Her araç farklı renk ve çizgi stili ile gösterilir (düz, kesik, noktalı). Ok işaretleri rota yönünü gösterir.
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize map
+const map = L.map('map').setView([40.7654, 29.9407], 10);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+}).addTo(map);
+
+// Station markers
+const stations = {{ stations|tojson }};
+const stationMarkers = [];
+
+// Add station markers
+stations.forEach(station => {
+    const marker = L.marker([station.latitude, station.longitude], {
+        icon: L.divIcon({
+            className: 'custom-marker',
+            html: '<i class="fas fa-map-marker-alt fa-2x text-primary"></i>',
+            iconSize: [30, 30]
+        })
+    }).addTo(map);
+    
+    marker.bindPopup(`<b>${station.name}</b><br>Lat: ${station.latitude.toFixed(4)}<br>Lon: ${station.longitude.toFixed(4)}`);
+    stationMarkers.push(marker);
+});
+
+// Route colors - daha belirgin ve farklı renkler
+const routeColors = ['#FF0000', '#0000FF', '#00FF00', '#FF00FF', '#FFA500', '#800080', '#00FFFF', '#FF1493'];
+
+// Her rota için farklı çizgi stili
+const dashPatterns = [
+    null,              // Solid (düz çizgi)
+    '10, 10',          // Dashed (kesik çizgi)
+    '5, 5',            // Dotted (noktalı)
+    '15, 5, 5, 5',     // Dash-dot
+    '20, 5',           // Long dash
+    '5, 10',           // Short dash
+    '10, 5, 2, 5',     // Mixed
+    '8, 8'             // Medium dash
+];
+
+let routeLayers = [];
+
+// Load scenario routes
+document.getElementById('scenarioSelect').addEventListener('change', async function() {
+    const scenarioId = this.value;
+    
+    // Clear existing routes
+    routeLayers.forEach(layer => map.removeLayer(layer));
+    routeLayers = [];
+    
+    if (!scenarioId) return;
+    
+    try {
+        const response = await fetch(`/api/scenarios/${scenarioId}/routes`);
+        const routes = await response.json();
+        
+        // Rota legend'ını göster ve temizle
+        const legendDiv = document.getElementById('routeLegend');
+        const legendContent = document.getElementById('legendContent');
+        legendContent.innerHTML = '';
+        
+        if (routes.length > 0) {
+            legendDiv.style.display = 'block';
+        }
+        
+        routes.forEach((route, index) => {
+            if (route.path_coordinates && route.path_coordinates.length > 0) {
+                const color = routeColors[index % routeColors.length];
+                const dashPattern = dashPatterns[index % dashPatterns.length];
+                
+                const polyline = L.polyline(route.path_coordinates, {
+                    color: color,
+                    weight: 4,
+                    opacity: 0.4,
+                    smoothFactor: 1,
+                    dashArray: dashPattern,
+                    lineCap: 'round',
+                    lineJoin: 'round'
+                }).addTo(map);
+                
+                // Rotanın yönünü gösteren oklar ekle
+                const arrowHead = L.polylineDecorator(polyline, {
+                    patterns: [
+                        {
+                            offset: '10%',
+                            repeat: 100,
+                            symbol: L.Symbol.arrowHead({
+                                pixelSize: 10,
+                                polygon: false,
+                                pathOptions: {
+                                    stroke: true,
+                                    weight: 2,
+                                    color: color,
+                                    opacity: 0.5
+                                }
+                            })
+                        }
+                    ]
+                }).addTo(map);
+                
+                // Her rotaya unique ID ekle
+                polyline.routeId = `route-${index}`;
+                polyline.routeColor = color;
+                polyline.arrowDecorator = arrowHead;
+                
+                // Hover efekti - diğer rotaları otomatik soluklaştır
+                polyline.on('mouseover', function() {
+                    // Diğer tüm rotaları çok soluk yap
+                    routeLayers.forEach(layer => {
+                        if (layer !== this) {
+                            layer.setStyle({ opacity: 0.15, weight: 3 });
+                            if (layer.arrowDecorator) {
+                                layer.arrowDecorator.setStyle({ opacity: 0.1 });
+                            }
+                        }
+                    });
+                    // Bu rotayı çok belirgin yap
+                    this.setStyle({
+                        weight: 10,
+                        opacity: 1
+                    });
+                    this.bringToFront();
+                    // Ok işaretlerini de belirgin yap ve öne getir
+                    if (this.arrowDecorator) {
+                        this.arrowDecorator.setStyle({ opacity: 1 });
+                        this.arrowDecorator.bringToFront();
+                    }
+                });
+                
+                polyline.on('mouseout', function() {
+                    // Tüm rotaları normal haline döndür
+                    routeLayers.forEach(layer => {
+                        layer.setStyle({ opacity: 0.4, weight: 4 });
+                        if (layer.arrowDecorator) {
+                            layer.arrowDecorator.setStyle({ opacity: 0.5 });
+                        }
+                    });
+                });
+                
+                // Tıklama ile highlight
+                polyline.on('click', function(e) {
+                    // Diğer rotaları çok fazla soluklaştır
+                    routeLayers.forEach(layer => {
+                        if (layer !== this) {
+                            layer.setStyle({ opacity: 0.12, weight: 2 });
+                            // Ok işaretlerini de çok soluklaştır
+                            if (layer.arrowDecorator) {
+                                layer.arrowDecorator.setStyle({ opacity: 0.08 });
+                            }
+                        }
+                    });
+                    this.setStyle({ opacity: 1, weight: 10 });
+                    // Seçili rotanın oklarını tam belirgin yap
+                    if (this.arrowDecorator) {
+                        this.arrowDecorator.setStyle({ opacity: 1 });
+                        this.arrowDecorator.bringToFront();
+                    }
+                    this.bringToFront();
+                    L.DomEvent.stopPropagation(e);
+                });
+                
+                polyline.bindPopup(`
+                    <div style="min-width: 200px;">
+                        <h6 style="margin: 0 0 10px 0; color: ${color};">
+                            <i class="fas fa-truck"></i> ${route.vehicle_name}
+                        </h6>
+                        <hr style="margin: 10px 0;">
+                        <div style="display: flex; justify-content: space-between;">
+                            <span><i class="fas fa-route"></i> Mesafe:</span>
+                            <strong>${route.total_distance.toFixed(2)} km</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between;">
+                            <span><i class="fas fa-money-bill"></i> Maliyet:</span>
+                            <strong>${route.total_cost.toFixed(2)} ₺</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between;">
+                            <span><i class="fas fa-weight"></i> Ağırlık:</span>
+                            <strong>${route.total_weight.toFixed(2)} kg</strong>
+                        </div>
+                        <div style="display: flex; justify-content: space-between;">
+                            <span><i class="fas fa-box"></i> Kargo:</span>
+                            <strong>${route.shipment_count} adet</strong>
+                        </div>
+                    </div>
+                `);
+                
+                routeLayers.push(polyline);
+                
+                // Legend'a ekle
+                const legendItem = document.createElement('div');
+                legendItem.className = 'legend-item';
+                legendItem.style.cssText = 'cursor: pointer; padding: 8px 12px; border: 2px solid ' + color + '; border-radius: 5px; background: white; transition: all 0.3s;';
+                
+                // Çizgi stilini legend'da da göster
+                let lineStyle = 'solid';
+                if (dashPattern) {
+                    if (dashPattern === '10, 10' || dashPattern === '20, 5' || dashPattern === '8, 8') {
+                        lineStyle = 'dashed';
+                    } else if (dashPattern === '5, 5' || dashPattern === '5, 10') {
+                        lineStyle = 'dotted';
+                    }
+                }
+                
+                legendItem.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="display: inline-block; width: 40px; height: 5px; background: ${color}; border-style: ${lineStyle}; border-width: 3px; border-color: ${color};"></span>
+                        <strong>${route.vehicle_name}</strong>
+                        <span style="color: #666; font-size: 0.9em;">(${route.shipment_count} kargo)</span>
+                    </div>
+                `;
+                
+                // Legend item tıklaması
+                legendItem.addEventListener('click', function() {
+                    // Diğer rotaları çok fazla soluklaştır
+                    routeLayers.forEach(layer => {
+                        if (layer !== polyline) {
+                            layer.setStyle({ opacity: 0.12, weight: 2 });
+                            if (layer.arrowDecorator) {
+                                layer.arrowDecorator.setStyle({ opacity: 0.08 });
+                            }
+                        }
+                    });
+                    polyline.setStyle({ opacity: 1, weight: 10 });
+                    if (polyline.arrowDecorator) {
+                        polyline.arrowDecorator.setStyle({ opacity: 1 });
+                        polyline.arrowDecorator.bringToFront();
+                    }
+                    polyline.bringToFront();
+                    map.fitBounds(polyline.getBounds(), { padding: [50, 50] });
+                });
+                
+                // Legend item hover efekti
+                legendItem.addEventListener('mouseenter', function() {
+                    this.style.background = '#f0f0f0';
+                    this.style.transform = 'scale(1.05)';
+                    // Diğer rotaları soluklaştır
+                    routeLayers.forEach(layer => {
+                        if (layer !== polyline) {
+                            layer.setStyle({ opacity: 0.15, weight: 3 });
+                            if (layer.arrowDecorator) {
+                                layer.arrowDecorator.setStyle({ opacity: 0.1 });
+                            }
+                        }
+                    });
+                    // Bu rotayı belirgin yap
+                    polyline.setStyle({ weight: 10, opacity: 1 });
+                    polyline.bringToFront();
+                    if (polyline.arrowDecorator) {
+                        polyline.arrowDecorator.setStyle({ opacity: 1 });
+                        polyline.arrowDecorator.bringToFront();
+                    }
+                });
+                
+                legendItem.addEventListener('mouseleave', function() {
+                    this.style.background = 'white';
+                    this.style.transform = 'scale(1)';
+                    // Tüm rotaları normale döndür
+                    routeLayers.forEach(layer => {
+                        layer.setStyle({ weight: 4, opacity: 0.4 });
+                        if (layer.arrowDecorator) {
+                            layer.arrowDecorator.setStyle({ opacity: 0.5 });
+                        }
+                    });
+                });
+                
+                legendContent.appendChild(legendItem);
+                
+                // Fit map to all routes
+                if (index === 0) {
+                    map.fitBounds(polyline.getBounds());
+                } else {
+                    map.fitBounds(map.getBounds().extend(polyline.getBounds()));
+                }
+            }
+        });
+        
+        // Haritaya tıklayınca tüm rotaları normale döndür
+        map.on('click', function() {
+            routeLayers.forEach(layer => {
+                layer.setStyle({ opacity: 0.4, weight: 4 });
+                if (layer.arrowDecorator) {
+                    layer.arrowDecorator.setStyle({ opacity: 0.5 });
+                }
+            });
+        });
+        
+    } catch (error) {
+        console.error('Rota yüklenirken hata:', error);
+    }
+});
+</script>
+<style>
+.custom-marker {
+    background: none;
+    border: none;
+}
+</style>
+{% endblock %}

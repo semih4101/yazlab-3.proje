@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+
+{% block title %}Kargolar{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="fas fa-box"></i> Kargolar</h2>
+    <div class="d-flex gap-2">
+        <select class="form-select" id="statusFilter" onchange="window.location.href='?status=' + this.value">
+            <option value="all" {% if status_filter == 'all' %}selected{% endif %}>Tümü</option>
+            <option value="pending" {% if status_filter == 'pending' %}selected{% endif %}>Bekleyen</option>
+            <option value="planned" {% if status_filter == 'planned' %}selected{% endif %}>Planlı</option>
+            <option value="in_transit" {% if status_filter == 'in_transit' %}selected{% endif %}>Yolda</option>
+            <option value="delivered" {% if status_filter == 'delivered' %}selected{% endif %}>Teslim Edildi</option>
+        </select>
+        <form method="POST" action="{{ url_for('admin.dispatch_scenario') }}" class="d-flex gap-2">
+            <select name="scenario_id" class="form-select" required>
+                <option value="" disabled selected>Senaryo seç...</option>
+                {% for sc in scenarios %}
+                    <option value="{{ sc.id }}">{{ sc.name }} ({{ sc.scenario_type }})</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-success" onclick="return confirm('Seçilen senaryodaki tüm kargolar teslim edildi olarak işaretlenecek. Onaylıyor musunuz?');">
+                <i class="fas fa-truck-fast"></i> Toplu Teslim
+            </button>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        {% if shipments %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>Takip No</th>
+                        <th>Gönderen</th>
+                        <th>İstasyon</th>
+                        <th>Ağırlık</th>
+                        <th>Durum</th>
+                        <th>Oluşturma Tarihi</th>
+                        <th>Planlanan Tarih</th>
+                        <th>Teslim Tarihi</th>
+                        <th>İşlemler</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for shipment in shipments %}
+                    <tr>
+                        <td><code>{{ shipment.tracking_number }}</code></td>
+                        <td>{{ shipment.sender.username }}</td>
+                        <td>{{ shipment.station.name }}</td>
+                        <td>{{ shipment.weight }} kg</td>
+                        <td>
+                            {% if shipment.status == 'pending' %}
+                            <span class="badge bg-warning">Bekliyor</span>
+                            {% elif shipment.status == 'planned' %}
+                            <span class="badge bg-info">Planlandı</span>
+                            {% elif shipment.status == 'in_transit' %}
+                            <span class="badge bg-primary">Yolda</span>
+                            {% elif shipment.status == 'delivered' %}
+                            <span class="badge bg-success">Teslim Edildi</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ shipment.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td>
+                        <td>{{ shipment.planned_date.strftime('%Y-%m-%d %H:%M:%S') if shipment.planned_date else '-' }}</td>
+                        <td>{{ shipment.delivery_date.strftime('%Y-%m-%d %H:%M:%S') if shipment.delivery_date else '-' }}</td>
+                        <td>
+                            {% if shipment.route_id %}
+                            <a href="{{ url_for('api.get_route', route_id=shipment.route_id) }}" class="btn btn-sm btn-info" target="_blank">
+                                <i class="fas fa-route"></i>
+                            </a>
+                            {% endif %}
+                            {% if shipment.status != 'delivered' %}
+                            <form method="POST" action="{{ url_for('admin.dispatch_shipment', shipment_id=shipment.id) }}" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-success" onclick="return confirm('Bu kargoyu yola çıkarıp teslim edildi olarak işaretlemek istiyor musunuz?');">
+                                    <i class="fas fa-truck-fast"></i>
+                                </button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5">
+            <i class="fas fa-inbox fa-3x text-muted mb-3"></i>
+            <p class="text-muted">Kargo bulunmuyor</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

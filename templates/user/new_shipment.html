@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Yeni Kargo Gönder{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <a href="{{ url_for('user.dashboard') }}" class="btn btn-secondary">
+        <i class="fas fa-arrow-left"></i> Geri
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h4><i class="fas fa-plus-circle"></i> Yeni Kargo Gönderimi</h4>
+            </div>
+            <div class="card-body">
+                <form method="POST" action="{{ url_for('user.new_shipment') }}">
+                    <div class="mb-3">
+                        <label for="station_id" class="form-label">Kargo İstasyonu *</label>
+                        <select class="form-select" id="station_id" name="station_id" required>
+                            <option value="">İstasyon Seçin</option>
+                            {% for station in stations %}
+                            <option value="{{ station.id }}">{{ station.name }}</option>
+                            {% endfor %}
+                        </select>
+                        <small class="form-text text-muted">
+                            Kargonuzun alınacağı istasyonu seçin
+                        </small>
+                    </div>
+                    
+                    <div class="mb-3">
+                        <label for="weight" class="form-label">Ağırlık (kg) *</label>
+                        <input type="number" step="0.1" min="0.1" max="100" class="form-control" 
+                               id="weight" name="weight" required placeholder="Örn: 5.5">
+                        <small class="form-text text-muted">
+                            Kargo ağırlığınızı kilogram cinsinden girin (Max: 100 kg)
+                        </small>
+                    </div>
+                    
+                    <div class="alert alert-info">
+                        <h6><i class="fas fa-info-circle"></i> Bilgilendirme</h6>
+                        <ul class="mb-0">
+                            <li>Kargonuz seçtiğiniz istasyondan alınacaktır</li>
+                            <li>Teslim noktası: Kocaeli Üniversitesi</li>
+                            <li>Kargonuz rota planlamasına dahil edilecek ve size takip numarası verilecektir</li>
+                            <li>Rota planlaması yapıldığında bilgilendirileceksiniz</li>
+                        </ul>
+                    </div>
+                    
+                    <div class="d-grid gap-2">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="fas fa-paper-plane"></i> Kargo Gönder
+                        </button>
+                        <a href="{{ url_for('user.dashboard') }}" class="btn btn-secondary">
+                            <i class="fas fa-times"></i> İptal
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row justify-content-center mt-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5><i class="fas fa-map"></i> İstasyon Konumları</h5>
+            </div>
+            <div class="card-body">
+                <div id="map" style="height: 400px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize map
+const map = L.map('map').setView([40.7654, 29.9407], 10);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+}).addTo(map);
+
+// Add station markers
+const stations = {{ stations|tojson }};
+
+stations.forEach(station => {
+    const marker = L.marker([station.latitude, station.longitude]).addTo(map);
+    marker.bindPopup(`<b>${station.name}</b>`);
+});
+
+// Highlight selected station on map
+document.getElementById('station_id').addEventListener('change', function() {
+    const stationId = parseInt(this.value);
+    const station = stations.find(s => s.id === stationId);
+    
+    if (station) {
+        map.setView([station.latitude, station.longitude], 12);
+    }
+});
+</script>
+{% endblock %}
